@@ -5,7 +5,9 @@ const dialogue = document.querySelector('#dialogue');
 const hpText = document.querySelector('#hpText');
 
 let hp = 20, heartX = 50, heartY = 50, mode = 'menu';
-let bullets = [], keys = {}, enemyHP = 30, turnTimer = 0;
+let bullets = [], warnings = [], keys = {}, enemyHP = 30, turnTimer = 0;
+let spawnCooldown = 0;
+const warningDuration = 0.65;
 
 window.addEventListener('keydown', e => { keys[e.key.toLowerCase()] = true; });
 window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
@@ -23,9 +25,7 @@ function moveHeart(dt) {
   heart.style.left = heartX + '%'; heart.style.top = heartY + '%';
 }
 
-function addBullet() {
-  const bullet = document.createElement('div');
-  bullet.className = 'projectile' + (Math.random() > .55 ? ' sharp' : '');
+function createAttack() {
   const side = Math.floor(Math.random() * 4);
   let x, y, vx, vy;
   const speed = 60 + Math.random() * 35;
@@ -33,8 +33,36 @@ function addBullet() {
   if (side === 1) { x = 92; y = Math.random() * 84 + 8; vx = -speed; vy = (Math.random()-.5)*speed; }
   if (side === 2) { x = Math.random()*84+8; y = 10; vx=(Math.random()-.5)*speed; vy=speed; }
   if (side === 3) { x = Math.random()*84+8; y = 88; vx=(Math.random()-.5)*speed; vy=-speed; }
-  bullet.style.left = x + '%'; bullet.style.top = y + '%'; arena.appendChild(bullet);
-  bullets.push({el:bullet,x,y,vx,vy});
+
+  // Show the exact path briefly so the player can react before the projectile launches.
+  const rect = arena.getBoundingClientRect();
+  const tx = vx > 0 ? (100-x)/vx : vx < 0 ? (0-x)/vx : Infinity;
+  const ty = vy > 0 ? (100-y)/vy : vy < 0 ? (0-y)/vy : Infinity;
+  const distance = Math.min(tx > 0 ? tx : Infinity, ty > 0 ? ty : Infinity);
+  const endX = clamp(x + vx * distance, 0, 100);
+  const endY = clamp(y + vy * distance, 0, 100);
+  const dx = (endX-x) * rect.width/100;
+  const dy = (endY-y) * rect.height/100;
+  const line = document.createElement('div');
+  line.setAttribute('aria-hidden', 'true');
+  Object.assign(line.style, {
+    position:'absolute', zIndex:'4', pointerEvents:'none', left:x+'%', top:y+'%',
+    width:Math.hypot(dx,dy)+'px', height:'3px', transformOrigin:'0 50%',
+    transform:`rotate(${Math.atan2(dy,dx)}rad)`,
+    background:'linear-gradient(90deg, rgba(243,220,118,.05), rgba(243,220,118,.85), rgba(243,220,118,.05))',
+    boxShadow:'0 0 7px rgba(243,220,118,.7)', opacity:'0.9'
+  });
+  arena.appendChild(line);
+  warnings.push({line, elapsed:0, x, y, vx, vy, sharp:Math.random() > .55});
+}
+
+function launchAttack(warning) {
+  warning.line.remove();
+  const bullet = document.createElement('div');
+  bullet.className = 'projectile' + (warning.sharp ? ' sharp' : '');
+  bullet.style.left = warning.x + '%'; bullet.style.top = warning.y + '%';
+  arena.appendChild(bullet);
+  bullets.push({el:bullet,x:warning.x,y:warning.y,vx:warning.vx,vy:warning.vy});
 }
 
 function circleHit(b) {
@@ -44,7 +72,19 @@ function circleHit(b) {
 
 function updateBullets(dt) {
   if (mode !== 'dodging') return;
-  if (Math.random() < dt * 2.8) addBullet();
+  spawnCooldown -= dt;
+  if (spawnCooldown <= 0) {
+    createAttack();
+    spawnCooldown = .42 + Math.random() * .28;
+  }
+  for (let i=warnings.length-1;i>=0;i--) {
+    const warning = warnings[i];
+    warning.elapsed += dt;
+    if (warning.elapsed >= warningDuration) {
+      launchAttack(warning);
+      warnings.splice(i,1);
+    }
+  }
   for (let i=bullets.length-1;i>=0;i--) {
     const b = bullets[i]; b.x += b.vx * dt; b.y += b.vy * dt;
     b.el.style.left = b.x + '%'; b.el.style.top = b.y + '%';
@@ -56,8 +96,13 @@ function updateBullets(dt) {
   }
 }
 
+function clearAttacks() {
+  bullets.forEach(b=>b.el.remove()); bullets=[];
+  warnings.forEach(w=>w.line.remove()); warnings=[];
+}
+
 function endGame(won) {
-  mode='ended'; bullets.forEach(b=>b.el.remove()); bullets=[];
+  mode='ended'; clearAttacks();
   if (won) { dialogue.textContent='星屑の狐は、もう攻撃しなくなった。 「また会えるね」'; enemy.style.filter='grayscale(.7) opacity(.55)'; }
   else { dialogue.textContent='暗闘に負けた…… 画面を更新して、もう一度挑戦してみよう。'; }
 }
@@ -66,22 +111,20 @@ function startDodge(text) {
   if (mode==='ended') return;
   mode='dodging'; dialogue.textContent=text;
   heartX=50; heartY=50; heart.style.left='50%'; heart.style.top='50%';
-  turnTimer=5.5;
+  turnTimer=5.5; spawnCooldown=.35;
 }
-
-function clearBullets() { bullets.forEach(b=>b.el.remove()); bullets=[]; }
 
 function menuAction(action) {
   if (mode==='dodging' || mode==='ended') return;
   if (action==='話す') {
-    startDodge('星屑の狐は星を投げてきた！ 矢印キー／WASDで避けよう。');
+    startDodge('星屑の狐は星を投げてきた！ 光る予測線を見て、矢印キー／WASDで避けよう。');
   } else if (action==='攻撃') {
     enemyHP-=12; enemy.animate([{transform:'translateX(-50%) translateX(-8px)'},{transform:'translateX(-50%) translateX(8px)'},{transform:'translateX(-50%)'}],{duration:220});
-    if (enemyHP<=0) { endGame(true); } else { startDodge('敵の攻撃！ 星の軌道に注意して避けよう。'); }
+    if (enemyHP<=0) { endGame(true); } else { startDodge('敵の攻撃！ 光る線が星の飛ぶ方向だ。軌道を避けよう。'); }
   } else if (action==='癒やす') {
-    hp=clamp(hp+7,0,20); hpText.textContent=hp+' / 20'; startDodge('やさしい光に包まれた。 敵も攻撃してくる！');
+    hp=clamp(hp+7,0,20); hpText.textContent=hp+' / 20'; startDodge('やさしい光に包まれた。 光る予測線を見て敵の攻撃を避けよう！');
   } else if (action==='逃げる') {
-    mode='ended'; clearBullets(); dialogue.textContent='旅人は庭から逃げ出した。 でも、いつかまた来られるはず。';
+    mode='ended'; clearAttacks(); dialogue.textContent='旅人は庭から逃げ出した。 でも、いつかまた来られるはず。';
   }
 }
 
@@ -93,7 +136,7 @@ function loop(now) {
   moveHeart(dt); updateBullets(dt);
   if (mode==='dodging') {
     turnTimer-=dt;
-    if (turnTimer<=0) { mode='menu'; clearBullets(); dialogue.textContent='星屑の狐は君を見つめている。 次の行動を選んで。'; }
+    if (turnTimer<=0) { mode='menu'; clearAttacks(); dialogue.textContent='星屑の狐は君を見つめている。 次の行動を選んで。'; }
   }
   requestAnimationFrame(loop);
 }
