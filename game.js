@@ -53,10 +53,12 @@ function createAttack() {
     boxShadow:'0 0 7px rgba(255,255,255,.7)', opacity:'0.9'
   });
   arena.appendChild(line);
-  warnings.push({line, elapsed:0, x, y, vx, vy, sharp:Math.random() > .55});
+  warnings.push({line, elapsed:0, x, y, vx, vy, sharp:Math.random() > .55, launched:false});
 }
 
 function launchAttack(warning) {
+  if (warning.launched) return;
+  warning.launched = true;
   const bullet = document.createElement('div');
   bullet.className = 'projectile' + (warning.sharp ? ' sharp' : '');
   bullet.style.left = warning.x + '%'; bullet.style.top = warning.y + '%';
@@ -85,13 +87,15 @@ function updateBullets(dt) {
   spawnCooldown -= dt;
   if (spawnCooldown <= 0) {
     createAttack();
-    spawnCooldown = .42 + Math.random() * .28;
+    spawnCooldown = 1.0 + Math.random() * 0.6;
   }
   for (let i=warnings.length-1;i>=0;i--) {
     const warning = warnings[i];
-    warning.elapsed += dt;
-    if (warning.elapsed >= warningDuration) {
-      launchAttack(warning);
+    if (!warning.launched) {
+      warning.elapsed += dt;
+      if (warning.elapsed >= warningDuration) {
+        launchAttack(warning);
+      }
     }
   }
   for (let i=bullets.length-1;i>=0;i--) {
