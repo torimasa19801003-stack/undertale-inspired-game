@@ -49,8 +49,8 @@ function createAttack() {
     position:'absolute', zIndex:'4', pointerEvents:'none', left:x+'%', top:y+'%',
     width:Math.hypot(dx,dy)+'px', height:'3px', transformOrigin:'0 50%',
     transform:`rotate(${Math.atan2(dy,dx)}rad)`,
-    background:'linear-gradient(90deg, rgba(243,220,118,.05), rgba(243,220,118,.85), rgba(243,220,118,.05))',
-    boxShadow:'0 0 7px rgba(243,220,118,.7)', opacity:'0.9'
+    background:'linear-gradient(90deg, rgba(255,255,255,.05), rgba(255,255,255,.85), rgba(255,255,255,.05))',
+    boxShadow:'0 0 7px rgba(255,255,255,.7)', opacity:'0.9'
   });
   arena.appendChild(line);
   warnings.push({line, elapsed:0, x, y, vx, vy, sharp:Math.random() > .55});
