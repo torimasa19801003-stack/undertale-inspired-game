@@ -57,17 +57,27 @@ function createAttack() {
 }
 
 function launchAttack(warning) {
-  warning.line.remove();
   const bullet = document.createElement('div');
   bullet.className = 'projectile' + (warning.sharp ? ' sharp' : '');
   bullet.style.left = warning.x + '%'; bullet.style.top = warning.y + '%';
   arena.appendChild(bullet);
-  bullets.push({el:bullet,x:warning.x,y:warning.y,vx:warning.vx,vy:warning.vy});
+  bullets.push({el:bullet,x:warning.x,y:warning.y,vx:warning.vx,vy:warning.vy,warning});
 }
 
 function circleHit(b) {
   const dx = b.x - heartX, dy = b.y - heartY;
   return dx*dx + dy*dy < 95;
+}
+
+function removeBullet(b, index) {
+  b.el.remove();
+  bullets.splice(index,1);
+  if (b.warning) {
+    b.warning.line.remove();
+  }
+  for (let i=warnings.length-1;i>=0;i--) {
+    if (warnings[i] === b.warning) warnings.splice(i,1);
+  }
 }
 
 function updateBullets(dt) {
@@ -82,17 +92,23 @@ function updateBullets(dt) {
     warning.elapsed += dt;
     if (warning.elapsed >= warningDuration) {
       launchAttack(warning);
-      warnings.splice(i,1);
     }
   }
   for (let i=bullets.length-1;i>=0;i--) {
     const b = bullets[i]; b.x += b.vx * dt; b.y += b.vy * dt;
     b.el.style.left = b.x + '%'; b.el.style.top = b.y + '%';
     if (circleHit(b)) {
-      b.el.remove(); bullets.splice(i,1); hp = clamp(hp-3,0,20); hpText.textContent = hp+' / 20'; heart.classList.add('hit'); setTimeout(()=>heart.classList.remove('hit'),300);
-      if (hp <= 0) endGame(false); continue;
+      removeBullet(b,i);
+      hp = clamp(hp-3,0,20);
+      hpText.textContent = hp+' / 20';
+      heart.classList.add('hit');
+      setTimeout(()=>heart.classList.remove('hit'),300);
+      if (hp <= 0) endGame(false);
+      continue;
     }
-    if (b.x < -5 || b.x > 105 || b.y < -5 || b.y > 105) { b.el.remove(); bullets.splice(i,1); }
+    if (b.x < -5 || b.x > 105 || b.y < -5 || b.y > 105) {
+      removeBullet(b,i);
+    }
   }
 }
 
